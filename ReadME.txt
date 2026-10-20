@@ -7,3 +7,5 @@ Luna is made in numpy no pytorch or any heavy framwork.
 Luna anything from it is made from scratch.
 
 LUNA is like the moon when compared to the universe. 
+
+LUNA wrtie text that sound like real but it is non-sense
