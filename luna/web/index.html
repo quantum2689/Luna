@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Luna playground</title>
+<style>
+  :root {
+    --bg: #0d1017; --panel: #151a24; --line: #262d3b; --text: #e6e9ef; --dim: #8b93a5;
+    --accent: #f2d58a; --accent-ink: #1a1508; --attn: 242, 213, 138; --cold: #e0795a;
+    --you: #1f2a3d; --mono: ui-monospace, "Cascadia Code", Consolas, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f5f3ee; --panel: #ffffff; --line: #ddd8cc; --text: #1d2230; --dim: #687083;
+      --accent: #7a5a0a; --accent-ink: #ffffff; --attn: 214, 158, 20; --cold: #c2410c; --you: #eef1f7;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 system-ui, "Segoe UI", sans-serif; }
+  .app { display: grid; grid-template-columns: 300px minmax(0, 1fr) 280px; gap: 16px;
+         max-width: 1400px; margin: 0 auto; padding: 16px; min-height: 100%; }
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .02em; }
+  h1 span { color: var(--accent); }
+  #model { color: var(--dim); font-size: 13px; flex: 1; min-width: 200px; }
+  .tabs { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .tabs button { border: 0; border-radius: 0; padding: 6px 16px; font-size: 14px; }
+  .tabs button[aria-selected=true] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .side { align-self: start; position: sticky; top: 16px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim);
+       margin: 0 0 8px; font-weight: 600; }
+  label { display: flex; justify-content: space-between; font-size: 13px; margin-top: 12px; }
+  label output { color: var(--accent); font-family: var(--mono); }
+  textarea, input[type=number], input[type=text] { width: 100%; background: var(--bg); color: var(--text);
+       border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: 14px/1.4 var(--mono); }
+  textarea { resize: vertical; min-height: 84px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); margin: 2px 0 0; }
+  textarea:focus-visible, input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line);
+           background: transparent; color: var(--text); padding: 4px 9px; font-size: 12px; }
+  button:hover { border-color: var(--accent); }
+  .actions { display: flex; gap: 8px; margin-top: 16px; }
+  .actions button { flex: 1; padding: 9px; font-size: 14px; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  .check { justify-content: flex-start; gap: 8px; align-items: center; }
+  .hint { color: var(--dim); font-size: 12px; margin: 6px 0 0; }
+  [hidden] { display: none !important; }
+
+  #out { font: 15px/1.7 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; min-height: 60vh; }
+  #out .p { color: var(--dim); }
+  span.g { cursor: pointer; border-radius: 2px; }
+  span.sel { outline: 1px solid var(--accent); }
+  #out:empty::before { content: "Luna's verse will appear here. Hover any generated character to see what else she considered and where she was looking."; color: var(--dim); font-family: system-ui, sans-serif; }
+  .status { color: var(--dim); font-size: 13px; margin-top: 10px; min-height: 1.5em; }
+  .status.error { color: var(--cold); }
+
+  #chat-view { display: flex; flex-direction: column; min-height: 70vh; }
+  .cast { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+  .cast label { display: block; margin: 0 0 4px; color: var(--dim); font-size: 12px; }
+  .cast input { text-transform: uppercase; }
+  #log { flex: 1; display: flex; flex-direction: column; gap: 12px; margin: 16px 0; }
+  #log:empty::before { content: "A scene for two. You speak first; Luna answers in character. She learned English only from Shakespeare, so expect the poetry of a fever dream rather than conversation."; color: var(--dim); }
+  .speech { max-width: 85%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); }
+  .speech .who { display: block; font: 600 11px/1.4 system-ui, sans-serif; letter-spacing: .08em; color: var(--dim); margin-bottom: 2px; }
+  .speech .said { font: 15px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .speech.you { align-self: flex-end; background: var(--you); }
+  .speech.luna { align-self: flex-start; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .speech.luna.thinking .said::after { content: "\2026"; color: var(--dim); }
+  .compose { display: flex; gap: 8px; }
+  .compose textarea { min-height: 44px; height: 44px; }
+  .compose button { padding: 0 18px; font-size: 14px; }
+
+  .bar { display: grid; grid-template-columns: 44px 1fr 48px; gap: 8px; align-items: center;
+         font: 13px var(--mono); margin: 5px 0; }
+  .bar i { display: block; height: 8px; border-radius: 4px; background: var(--accent); min-width: 1px; }
+  .bar.chosen b { color: var(--accent); }
+  .bar b { font-weight: 600; white-space: pre; }
+  .bar em { font-style: normal; color: var(--dim); text-align: right; }
+  #pick { font-size: 13px; }
+  @media (max-width: 1000px) {
+    .app { grid-template-columns: 1fr; }
+    .side { position: static; }
+    #out { min-height: 30vh; }
+    #chat-view { min-height: 50vh; }
+  }
+  @media (max-width: 520px) {
+    .cast { grid-template-columns: 1fr 1fr; }
+    .cast button { grid-column: 1 / -1; padding: 6px; }
+    .speech { max-width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1><span>&#9790;</span> Luna</h1>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tab-write" aria-selected="true">Write</button>
+      <button type="button" role="tab" id="tab-chat" aria-selected="false">Chat</button>
+    </div>
+    <div id="model">loading model&hellip;</div>
+  </header>
+
+  <form class="panel side" id="controls">
+    <div id="write-prompt">
+      <h2><label for="prompt" style="margin:0;font-size:inherit">Prompt</label></h2>
+      <textarea id="prompt" spellcheck="false">ROMEO:</textarea>
+      <div class="chips" id="chips"></div>
+    </div>
+    <h2 id="chat-heading" hidden>Sampling</h2>
+
+    <label for="temperature">Temperature <output id="temperature-v"></output></label>
+    <input type="range" id="temperature" min="0" max="2" step="0.05" value="0.8">
+    <label for="top_k">Top-k <output id="top_k-v"></output></label>
+    <input type="range" id="top_k" min="0" max="65" step="1" value="20">
+    <label for="top_p">Top-p <output id="top_p-v"></output></label>
+    <input type="range" id="top_p" min="0.05" max="1" step="0.05" value="1">
+    <label for="max_tokens">Length <output id="max_tokens-v"></output></label>
+    <input type="range" id="max_tokens" min="20" max="2000" step="20" value="400">
+    <label for="seed">Seed <output>blank = random</output></label>
+    <input type="number" id="seed" min="0" step="1" placeholder="random">
+
+    <label class="check"><input type="checkbox" id="confidence" checked> Colour by confidence</label>
+    <p class="hint">Characters Luna was unsure about glow warmer.</p>
+
+    <div class="actions">
+      <button type="submit" class="primary" id="go">Generate</button>
+      <button type="button" id="stop" disabled>Stop</button>
+    </div>
+  </form>
+
+  <main class="panel">
+    <section id="write-view">
+      <div id="out" aria-live="off"></div>
+      <div class="status" id="status" role="status"></div>
+    </section>
+
+    <section id="chat-view" hidden>
+      <div class="cast">
+        <div><label for="you-name">You are</label><input type="text" id="you-name" value="ROMEO" maxlength="40" spellcheck="false"></div>
+        <div><label for="luna-name">Luna plays</label><input type="text" id="luna-name" value="JULIET" maxlength="40" spellcheck="false"></div>
+        <button type="button" id="new-scene">New scene</button>
+      </div>
+      <div id="log" aria-live="polite"></div>
+      <div class="chips" id="chat-chips" style="margin:0 0 8px"></div>
+      <form class="compose" id="compose">
+        <textarea id="line" spellcheck="false" placeholder="Speak your line, then press Enter" aria-label="Your line"></textarea>
+        <button type="submit" class="primary" id="send">Speak</button>
+      </form>
+      <div class="status" id="chat-status" role="status"></div>
+    </section>
+  </main>
+
+  <aside class="panel side">
+    <h2>Next-token odds</h2>
+    <div id="pick" class="hint">Hover a generated character. Click to pin it.</div>
+    <div id="bars"></div>
+    <div id="attn-help">
+      <h2 style="margin-top:18px">Attention</h2>
+      <p class="hint" style="margin-top:0">Highlighted characters are where Luna looked while choosing this one, averaged over every layer and head.</p>
+    </div>
+  </aside>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const out = $("out"), bars = $("bars"), pick = $("pick"), log = $("log");
+const PROMPTS = ["ROMEO:", "JULIET:", "First Citizen:", "KING RICHARD III:", "O moon, "];
+const LINES = ["Good morrow, fair lady.", "What news from the court?", "Wilt thou be mine?", "Why dost thou weep?"];
+let mode = "write";
+let tokens = [];   // write mode, in order: {text, gen, p, top, attn, el}; attention indexes this
+const tokOf = new WeakMap();  // span -> its token, for hovering in either mode
+let pinned = null, lit = [], controller = null, queue = [], raf = 0;
+let history = [];  // chat: [[speaker, text], ...]
+
+const show = s => s === "\n" ? "↵" : s === " " ? "␣" : s;
+
+function chips(container, items, onPick) {
+  for (const item of items) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = item.trim();
+    b.onclick = () => onPick(item);
+    container.append(b);
+  }
+}
+chips($("chips"), PROMPTS, p => { $("prompt").value = p; $("prompt").focus(); });
+chips($("chat-chips"), LINES, l => { $("line").value = l; $("line").focus(); });
+
+const sliders = {
+  temperature: v => (+v === 0 ? "greedy" : (+v).toFixed(2)),
+  top_k: v => (+v === 0 ? "off" : v),
+  top_p: v => (+v >= 1 ? "off" : (+v).toFixed(2)),
+  max_tokens: v => v + " tokens",
+};
+for (const [id, fmt] of Object.entries(sliders)) {
+  const el = $(id), render = () => { $(id + "-v").textContent = fmt(el.value); };
+  el.addEventListener("input", render); render();
+}
+
+fetch("/api/info").then(r => r.json()).then(info => {
+  const c = info.config;
+  $("model").textContent = `${(info.parameters / 1e6).toFixed(1)}M parameters · ${c.n_layer} layers · ` +
+    `${c.n_head} heads · context ${c.block_size} · ${info.tokenizer} vocab ${c.vocab_size}` +
+    (info.weights ? ` · ${info.weights}` : "");
+  $("top_k").max = c.vocab_size;
+  $("max_tokens").max = Math.min(2000, info.max_tokens);
+}).catch(() => { $("model").textContent = "could not reach the Luna server"; });
+
+// ---- modes -----------------------------------------------------------
+function setMode(next) {
+  if (controller) controller.abort();
+  mode = next;
+  const chat = mode === "chat";
+  $("tab-write").setAttribute("aria-selected", String(!chat));
+  $("tab-chat").setAttribute("aria-selected", String(chat));
+  $("write-view").hidden = chat; $("write-prompt").hidden = chat;
+  $("chat-view").hidden = !chat; $("chat-heading").hidden = !chat;
+  $("go").hidden = chat;
+  $("attn-help").hidden = chat;
+  pinned = null; inspect(null);
+  (chat ? $("line") : $("prompt")).focus();
+}
+$("tab-write").onclick = () => setMode("write");
+$("tab-chat").onclick = () => setMode("chat");
+
+// ---- tokens & inspector ---------------------------------------------
+function tint(tok) {
+  if (!tok.gen) return;
+  tok.el.style.color = $("confidence").checked
+    ? `color-mix(in srgb, var(--cold) ${Math.round((1 - Math.sqrt(tok.p)) * 100)}%, var(--text))` : "";
+}
+$("confidence").addEventListener("change", () => tokens.forEach(tint));
+
+function makeToken(tok) {
+  const el = document.createElement("span");
+  tokOf.set(el, tok);
+  el.textContent = tok.text;
+  el.className = tok.gen ? "g" : "p";
+  tok.el = el;
+  if (mode === "write") tokens.push(tok);
+  tint(tok);
+  return el;
+}
+
+// Tokens arrive faster than the screen refreshes; add them once per frame.
+function flushInto(target) {
+  return () => {
+    raf = 0;
+    const frag = document.createDocumentFragment();
+    for (const tok of queue) frag.append(makeToken(tok));
+    queue = [];
+    const nearBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 80;
+    target().append(frag);
+    if (nearBottom) window.scrollTo(0, document.body.scrollHeight);
+  };
+}
+let flush = flushInto(() => out);
+function enqueue(tok) { queue.push(tok); if (!raf) raf = requestAnimationFrame(flush); }
+function drain() { if (raf) { cancelAnimationFrame(raf); flush(); } }
+
+function clearLit() {
+  for (const el of lit) el.style.backgroundColor = "";
+  lit = [];
+}
+
+function inspect(tok) {
+  clearLit();
+  bars.textContent = "";
+  document.querySelector("span.sel")?.classList.remove("sel");
+  if (!tok || !tok.gen) { pick.textContent = "Hover a generated character. Click to pin it."; return; }
+  tok.el.classList.add("sel");
+  pick.textContent = `Chose "${show(tok.text)}" with ${(tok.p * 100).toFixed(1)}% after sampling settings` +
+    (pinned === tok ? " (pinned, click again to release)" : "");
+  for (const [text, p] of tok.top) {
+    const row = document.createElement("div");
+    row.className = "bar" + (text === tok.text ? " chosen" : "");
+    const b = document.createElement("b"); b.textContent = show(text);
+    const track = document.createElement("div");
+    const fill = document.createElement("i"); fill.style.width = (p * 100).toFixed(1) + "%";
+    track.append(fill);
+    const em = document.createElement("em"); em.textContent = (p * 100).toFixed(1) + "%";
+    row.append(b, track, em);
+    bars.append(row);
+  }
+  if (mode !== "write") return;
+  const max = Math.max(...tok.attn.map(a => a[1]), 1e-9);
+  for (const [pos, w] of tok.attn) {
+    const el = tokens[pos]?.el;
+    if (!el) continue;
+    el.style.backgroundColor = `rgba(var(--attn), ${(0.15 + 0.75 * w / max).toFixed(2)})`;
+    lit.push(el);
+  }
+}
+
+for (const surface of [out, log]) {
+  surface.addEventListener("mouseover", e => {
+    const tok = tokOf.get(e.target);
+    if (tok && pinned === null) inspect(tok);
+  });
+  surface.addEventListener("click", e => {
+    const tok = tokOf.get(e.target);
+    if (!tok || !tok.gen) { pinned = null; inspect(null); return; }
+    pinned = pinned === tok ? null : tok;
+    inspect(tok);
+  });
+}
+
+// ---- streaming -------------------------------------------------------
+function sampling() {
+  return {
+    temperature: +$("temperature").value,
+    top_k: +$("top_k").value || null,
+    top_p: +$("top_p").value >= 1 ? null : +$("top_p").value,
+    max_tokens: +$("max_tokens").value,
+    seed: $("seed").value === "" ? null : Math.max(0, Math.floor(+$("seed").value)),
+  };
+}
+
+function setBusy(busy) {
+  $("go").disabled = busy;
+  $("send").disabled = busy;
+  $("stop").disabled = !busy;
+}
+
+// POST `body` to `url` and call on.prompt / on.token / on.done for each event.
+async function stream(url, body, on) {
+  controller = new AbortController();
+  setBusy(true);
+  try {
+    const res = await fetch(url, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body), signal: controller.signal,
+    });
+    if (!res.ok) throw new Error((await res.json()).error || res.statusText);
+    const reader = res.body.getReader(), decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let cut;
+      while ((cut = buffer.indexOf("\n\n")) >= 0) {
+        const msg = JSON.parse(buffer.slice(6, cut));
+        buffer = buffer.slice(cut + 2);
+        if (msg.prompt) on.prompt?.(msg);
+        else if (msg.done) on.done?.(msg);
+        else on.token(msg);
+      }
+    }
+    return "done";
+  } catch (err) {
+    if (err.name === "AbortError") return "stopped";
+    throw err;
+  } finally {
+    drain();
+    setBusy(false);
+    controller = null;
+  }
+}
+
+const droppedNote = msg => msg.dropped.length
+  ? ` · ignored characters Luna never learned: ${msg.dropped.map(show).join(" ")}` : "";
+
+// ---- write mode ------------------------------------------------------
+async function write() {
+  const status = $("status");
+  tokens = []; queue = []; pinned = null; lit = [];
+  flush = flushInto(() => out);
+  out.textContent = ""; bars.textContent = "";
+  status.className = "status"; status.textContent = "Thinking…";
+  const started = performance.now();
+  let made = 0, note = "";
+  try {
+    const how = await stream("/api/generate", { prompt: $("prompt").value, ...sampling() }, {
+      prompt: msg => { msg.prompt.forEach(text => enqueue({ text, gen: false })); note = droppedNote(msg); },
+      token: msg => {
+        made++;
+        enqueue({ text: msg.t, gen: true, p: msg.p, top: msg.top, attn: msg.attn });
+        if (made % 25 === 0) status.textContent = `${made} tokens…`;
+      },
+      done: msg => {
+        status.textContent = `${msg.tokens} tokens in ${msg.seconds.toFixed(2)}s · ` +
+          `${Math.round(msg.tokens / Math.max(msg.seconds, 1e-3))} tokens/s${note}`;
+      },
+    });
+    if (how === "stopped")
+      status.textContent = `Stopped after ${made} tokens (${((performance.now() - started) / 1000).toFixed(1)}s)${note}`;
+  } catch (err) {
+    status.className = "status error";
+    status.textContent = "Generation failed: " + err.message;
+  }
+}
+
+// ---- chat mode -------------------------------------------------------
+const nameOf = id => ($(id).value.trim() || $(id).placeholder || "?").toUpperCase();
+
+function speech(who, cls) {
+  const box = document.createElement("div");
+  box.className = "speech " + cls;
+  const name = document.createElement("span"); name.className = "who"; name.textContent = who;
+  const said = document.createElement("div"); said.className = "said";
+  box.append(name, said);
+  log.append(box);
+  window.scrollTo(0, document.body.scrollHeight);
+  return said;
+}
+
+async function speak() {
+  const line = $("line").value.trim();
+  if (!line || controller) return;
+  const you = nameOf("you-name"), luna = nameOf("luna-name");
+  const status = $("chat-status");
+  status.className = "status"; status.textContent = "";
+  $("line").value = "";
+  speech(you, "you").textContent = line;
+  history.push([you, line]);
+
+  const said = speech(luna, "luna");
+  said.parentElement.classList.add("thinking");
+  flush = flushInto(() => said);
+  const mine = [];
+  if (pinned) { pinned = null; inspect(null); }
+  let note = "";
+  try {
+    const how = await stream("/api/chat", { history, user: you, luna, ...sampling(), max_tokens: Math.min(600, +$("max_tokens").value) }, {
+      prompt: msg => { note = droppedNote(msg); },
+      token: msg => {
+        const tok = { text: msg.t, gen: true, p: msg.p, top: msg.top, attn: [] };
+        mine.push(tok);
+        enqueue(tok);
+      },
+      done: msg => { status.textContent = `${msg.tokens} tokens in ${msg.seconds.toFixed(2)}s${note}`; },
+    });
+    if (how === "stopped") status.textContent = "Stopped." + note;
+  } catch (err) {
+    status.className = "status error";
+    status.textContent = "Luna could not answer: " + err.message;
+  }
+  said.parentElement.classList.remove("thinking");
+  // drop the blank line that ends a speech
+  while (mine.length && mine[mine.length - 1].text.trim() === "") mine.pop().el?.remove();
+  const text = mine.map(t => t.text).join("").trim();
+  if (text) history.push([luna, text]);
+  else said.textContent = "(Luna holds her tongue.)";
+}
+
+$("compose").addEventListener("submit", e => { e.preventDefault(); speak(); });
+$("line").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); speak(); }
+});
+$("new-scene").addEventListener("click", () => {
+  if (controller) controller.abort();
+  history = []; log.textContent = ""; $("chat-status").textContent = "";
+  tokens = []; pinned = null; inspect(null);
+  $("line").focus();
+});
+
+// ---- shared controls -------------------------------------------------
+$("controls").addEventListener("submit", e => { e.preventDefault(); if (!controller && mode === "write") write(); });
+$("stop").addEventListener("click", () => controller?.abort());
+$("prompt").addEventListener("keydown", e => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!controller) write(); }
+});
+</script>
+</body>
+</html>
